@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prompt Router UI</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background-color: #f5f5f5; }
+        .chat-container { background: white; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); padding: 20px; margin-bottom: 20px; }
+        .log-container { display: flex; flex-direction: column; gap: 15px; margin-bottom: 20px; max-height: 500px; overflow-y: auto; }
+        .message { padding: 10px 15px; border-radius: 8px; max-width: 80%; }
+        .message.user { align-self: flex-end; background-color: #007bff; color: white; }
+        .message.bot { align-self: flex-start; background-color: #f1f0f0; color: black; border-left: 4px solid #007bff;}
+        .meta-info { font-size: 0.8em; color: #666; margin-top: 5px; }
+        .input-area { display: flex; gap: 10px; }
+        input[type="text"] { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
+        button { padding: 10px 20px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        pre { white-space: pre-wrap; margin: 0; font-family: inherit;}
+    </style>
+</head>
+<body>
+    <h1>AI Prompt Router</h1>
+    <p>Try sending a message about coding, data, writing, or career advice. View responses alongside intent and confidence score.</p>
+    
+    <div class="chat-container">
+        <div class="log-container" id="chat-log">
+            <!-- Messages will appear here -->
+        </div>
+        
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Type your message here..." onkeydown="handleKeyPress(event)">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        const chatLog = document.getElementById('chat-log');
+        const userInput = document.getElementById('user-input');
+
+        function appendMessage(sender, text, meta = null) {
+            const div = document.createElement('div');
+            div.className = `message ${sender}`;
+            
+            let content = '';
+            // Safe encoding
+            const safeText = text.replace(/&/g, "&amp;")
+                                 .replace(/</g, "&lt;")
+                                 .replace(/>/g, "&gt;")
+                                 .replace(/"/g, "&quot;")
+                                 .replace(/'/g, "&#039;");
+
+            if (sender === 'user') {
+                content = `<strong>You:</strong><br>${safeText}`;
+            } else {
+                content = `<strong>Bot:</strong><br><pre>${safeText}</pre>`;
+            }
+
+            if (meta) {
+                content += `<div class="meta-info">Intent: <strong>${meta.intent}</strong> | Confidence: <strong>${(meta.confidence * 100).toFixed(1)}%</strong></div>`;
+            }
+            
+            div.innerHTML = content;
+            chatLog.appendChild(div);
+            // Scroll to bottom
+            chatLog.scrollTop = chatLog.scrollHeight;
+        }
+
+        async function sendMessage() {
+            const message = userInput.value.trim();
+            if (!message) return;
+
+            // Clear input and show user message
+            userInput.value = '';
+            appendMessage('user', message);
+
+            // Add loading state
+            const loadingId = 'loading-' + Date.now();
+            const loadingDiv = document.createElement('div');
+            loadingDiv.className = 'message bot';
+            loadingDiv.id = loadingId;
+            loadingDiv.innerHTML = '<em>Routing and thinking...</em>';
+            chatLog.appendChild(loadingDiv);
+            chatLog.scrollTop = chatLog.scrollHeight;
+
+            try {
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: message })
+                });
+                
+                const data = await response.json();
+                
+                // Remove loading state
+                document.getElementById(loadingId).remove();
+                
+                // Show bot response
+                appendMessage('bot', data.response, { intent: data.intent, confidence: data.confidence });
+            } catch (error) {
+                document.getElementById(loadingId).remove();
+                appendMessage('bot', `Error: ${error.message}`);
+            }
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+    </script>
+</body>
+</html>
